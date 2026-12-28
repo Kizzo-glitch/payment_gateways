@@ -17,3 +17,5 @@ env/
 .DS_Store
 .vscode/
 .idea/
+# C-Pay UAT probe output (contains phone numbers)
+tools/cpay_probe_log*.jsonl
