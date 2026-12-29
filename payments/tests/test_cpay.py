@@ -31,33 +31,33 @@ class CpayAdapterTests(TestCase):
                          expected)
 
     def test_initiate_body_and_otp_outcome(self):
-        session = FakeSession(FakeResponse({"Status": "OTP_SENT", "TransactionId": "CP1"}))
+        session = FakeSession(FakeResponse({"return": {"StatusCode": "200", "ReasonCode": "otpSent", "ExtTransactionId": "FGEXT1", "CPayTransactionId": "CP1"}}))
         resp = CpayAdapter(session=session).initiate_collection(req())
         self.assertEqual(resp.outcome, Outcome.ACTION_REQUIRED)
         self.assertEqual(resp.action, "otp")
-        body = session.calls[0]["json"]
+        body = session.calls[0]["json"]["transactionRequest"]
         self.assertTrue(session.calls[0]["url"].endswith("/api/cpaypayments/payment"))
-        self.assertEqual(body["Amount"], "150.00")
-        self.assertEqual(body["Checksum"], checksum("s3cret", "FGEXT1", "FEDHA8970",
+        self.assertEqual(body["amount"], "150.00")
+        self.assertEqual(body["checksum"], checksum("s3cret", "FGEXT1", "FEDHA8970",
                                                     "150.00", "26657000000"))
-        self.assertNotIn("SubMerchantCode", body)
+        self.assertNotIn("subMerchantCode", body)
 
     def test_confirm_includes_otp_in_checksum(self):
-        session = FakeSession(FakeResponse({"Status": "SUCCESS", "TransactionId": "CP1"}))
+        session = FakeSession(FakeResponse({"return": {"StatusCode": "200", "ReasonCode": "paymentSuccessful", "ExtTransactionId": "FGEXT1", "CPayTransactionId": "CP1"}}))
         resp = CpayAdapter(session=session).submit_otp(req(), "CP1", "4321")
         self.assertEqual(resp.outcome, Outcome.SUCCEEDED)
-        body = session.calls[0]["json"]
-        self.assertEqual(body["OTP"], "4321")
-        self.assertEqual(body["Checksum"], checksum("s3cret", "FGEXT1", "FEDHA8970",
+        body = session.calls[0]["json"]["transactionRequest"]
+        self.assertEqual(body["otp"], "4321")
+        self.assertEqual(body["checksum"], checksum("s3cret", "FGEXT1", "FEDHA8970",
                                                     "150.00", "26657000000", "4321"))
 
     def test_unrecognised_status_is_unknown_not_failed(self):
-        session = FakeSession(FakeResponse({"Status": "WEIRD"}))
+        session = FakeSession(FakeResponse({"return": {"StatusCode": "999", "ReasonCode": "somethingUnrecognised"}}))
         resp = CpayAdapter(session=session).submit_otp(req(), "CP1", "4321")
         self.assertEqual(resp.outcome, Outcome.UNKNOWN)
 
     def test_http_error_is_failure(self):
-        session = FakeSession(FakeResponse({"Message": "bad checksum"}, status=400))
+        session = FakeSession(FakeResponse({"return": {"StatusCode": "400", "ReasonCode": "invalidChecksum", "Description": "bad checksum"}}, status=400))
         resp = CpayAdapter(session=session).initiate_collection(req())
         self.assertEqual(resp.outcome, Outcome.FAILED)
 
@@ -70,10 +70,10 @@ class CpayAdapterTests(TestCase):
 
     @override_settings(CPAY={"SUPPORTS_SUB_MERCHANTS": True})
     def test_sub_merchant_mode_sends_destination_when_enabled(self):
-        adapter = CpayAdapter(session=FakeSession(FakeResponse({"Status": "OTP_SENT"})))
+        adapter = CpayAdapter(session=FakeSession(FakeResponse({"return": {"StatusCode": "200", "ReasonCode": "otpSent"}})))
         self.assertIn(Capability.SUB_MERCHANTS, adapter.capabilities)
         adapter.initiate_collection(req(SettlementMode.SUB_MERCHANT, "CP-THABA"))
-        self.assertEqual(adapter.session.calls[0]["json"]["SubMerchantCode"], "CP-THABA")
+        self.assertEqual(adapter.session.calls[0]["json"]["transactionRequest"]["subMerchantCode"], "CP-THABA")
 
 
 class CpayThroughServiceTests(TestCase):
@@ -98,15 +98,15 @@ class CpayThroughServiceTests(TestCase):
             idempotency_key="cpay:1", provider="cpay")
 
     def test_happy_path(self):
-        intent = self._start(FakeResponse({"Status": "OTP_SENT", "TransactionId": "CP1"}),
-                             FakeResponse({"Status": "SUCCESS", "TransactionId": "CP1"}))
+        intent = self._start(FakeResponse({"return": {"StatusCode": "200", "ReasonCode": "otpSent", "ExtTransactionId": "FGEXT1", "CPayTransactionId": "CP1"}}),
+                             FakeResponse({"return": {"StatusCode": "200", "ReasonCode": "paymentSuccessful", "ExtTransactionId": "FGEXT1", "CPayTransactionId": "CP1"}}))
         self.assertEqual(intent.required_action, "otp")
         self.assertEqual(intent.settles_to, "CP-LESEDI")
         intent = PaymentService.submit_otp(intent, "1234")
         self.assertEqual(intent.status, IntentStatus.SUCCEEDED)
 
     def test_timeout_on_confirm_becomes_unknown_with_review_case(self):
-        intent = self._start(FakeResponse({"Status": "OTP_SENT", "TransactionId": "CP1"}),
+        intent = self._start(FakeResponse({"return": {"StatusCode": "200", "ReasonCode": "otpSent", "ExtTransactionId": "FGEXT1", "CPayTransactionId": "CP1"}}),
                              requests.Timeout("read timed out"))
         intent = PaymentService.submit_otp(intent, "1234")
         self.assertEqual(intent.status, IntentStatus.UNKNOWN)

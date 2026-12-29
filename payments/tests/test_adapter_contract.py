@@ -115,7 +115,11 @@ class CpayContract(AdapterContract, TestCase):
 
     def make_adapter(self):
         from payments.providers.cpay import CpayAdapter
-        return CpayAdapter(session=FakeSession(FakeResponse({"Status": "OTP_SENT"})))
+        # Real C-Pay shape: payload wrapped in "return", OTP signalled by ReasonCode.
+        return CpayAdapter(session=FakeSession(FakeResponse(
+            {"return": {"StatusCode": "200", "ReasonCode": "otpSent",
+                        "Description": "Payment OTP Has been sent",
+                        "ExtTransactionId": "FGCONTRACT4", "CPayTransactionId": None}})))
 
     def collection_request(self):
         ctx = MerchantContext("direct", "8970", {"client_code": "C", "client_secret": "s"},
