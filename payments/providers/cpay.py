@@ -127,7 +127,7 @@ class CpayAdapter(ProviderAdapter):
         return {"transactionRequest": tr}
 
     def _headers(self, req: CollectionRequest) -> dict:
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
         api_key = req.merchant.credentials.get("api_key")
         if api_key:
             headers["Authorization"] = api_key
