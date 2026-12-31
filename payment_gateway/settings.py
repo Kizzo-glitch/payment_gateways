@@ -74,7 +74,10 @@ PAYMENTS_ADAPTERS = {
     "cpay": "payments.providers.cpay.CpayAdapter",
 }
 CPAY = {
-    "BASE_URL": "https://cpay-uat-env.chaperone.co.ls/chaperone-apihub",
+    # UAT: the live C-Pay API is on port 5100 (proven by tools/cpay_probe.py).
+    # The /chaperone-apihub host returns the API Hub *web page*, not the API,
+    # which is why collections silently became UNKNOWN. Override per environment.
+    "BASE_URL": os.environ.get("CPAY_BASE_URL", "https://cpay-uat-env.chaperone.co.ls:5100"),
     "PAYMENT_PATH": "/api/cpaypayments/payment",
     "CONFIRM_PATH": "/api/cpaypayments/confirm",
     "TIMEOUT_SECONDS": 20,
